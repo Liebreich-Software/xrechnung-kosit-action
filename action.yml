@@ -1,0 +1,70 @@
+name: "Liebreich XRechnung / ZUGFeRD / Peppol CI Gate"
+description: "Zero-dependency EN 16931, XRechnung 3.0.2, ZUGFeRD 2.3 & Peppol XML validator for PRs with optional KoSIT mode and PR comment."
+author: "Liebreich Software"
+branding:
+  icon: "file-text"
+  color: "green"
+
+inputs:
+  files:
+    description: "Comma- or newline-separated XML/PDF file paths or directories (relative to workspace root)."
+    required: false
+    default: "invoices"
+  profile:
+    description: "Validation profile: 'auto', 'xrechnung-3.0', or 'en16931'."
+    required: false
+    default: "auto"
+  fail-on-error:
+    description: "Exit non-zero (1) when validation errors are found ('true' or 'false')."
+    required: false
+    default: "true"
+  fail-on-warning:
+    description: "Exit non-zero (1) when validation warnings are found ('true' or 'false')."
+    required: false
+    default: "false"
+  report-path:
+    description: "Output path for deterministic JSON report (empty to disable)."
+    required: false
+    default: "xrechnung-report.json"
+  sarif-path:
+    description: "Output path for GitHub Code Scanning SARIF 2.1.0 report (empty to disable)."
+    required: false
+    default: "xrechnung-report.sarif"
+  kosit-url:
+    description: "Optional self-hosted KoSIT v1.6.3 daemon HTTP URL (e.g. http://127.0.0.1:8796/). Blank = 100% offline zero-egress."
+    required: false
+    default: ""
+  api-key:
+    description: "Optional Bearer API key when using a remote KoSIT validation endpoint."
+    required: false
+    default: ""
+  comment-pr:
+    description: "Post/update a sticky PR comment summary when running on pull_request events ('true' or 'false')."
+    required: false
+    default: "false"
+  github-token:
+    description: "GitHub token (typically github.token) with pull-requests: write permission for PR comments."
+    required: false
+    default: ""
+
+outputs:
+  valid:
+    description: "'true' if all checked invoices passed without blocking errors, else 'false'."
+  files_checked:
+    description: "Total invoice XML/PDF files validated."
+  files_failed:
+    description: "Number of files containing at least one ERROR finding."
+  errors_count:
+    description: "Total ERROR findings across all validated files."
+  warnings_count:
+    description: "Total WARNING findings across all validated files."
+  engine_mode:
+    description: "'offline-zero-egress' or 'kosit-http'."
+  report_path:
+    description: "Written JSON report path (empty if disabled)."
+  sarif_path:
+    description: "Written SARIF 2.1.0 report path (empty if disabled)."
+
+runs:
+  using: "node20"
+  main: "src/action.mjs"

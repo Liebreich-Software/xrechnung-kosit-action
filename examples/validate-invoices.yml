@@ -1,0 +1,32 @@
+name: Validate E-Invoices (XRechnung / ZUGFeRD / Peppol)
+
+on:
+  pull_request:
+    paths:
+      - "invoices/**"
+      - "fixtures/**/*.xml"
+      - "fixtures/**/*.pdf"
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Liebreich XRechnung / ZUGFeRD / Peppol Gate
+        uses: Liebreich-Software/xrechnung-kosit-action@v1
+        with:
+          files: "invoices"
+          profile: "xrechnung-3.0"
+          fail-on-error: "true"
+          comment-pr: "true"
+          github-token: ${{ github.token }}
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: xrechnung-report.sarif

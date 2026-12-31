@@ -1,0 +1,5 @@
+node_modules/
+*.log
+xrechnung-report.json
+xrechnung-report.sarif
+.DS_Store
