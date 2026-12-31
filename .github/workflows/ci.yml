@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  unit-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,3 +17,125 @@ jobs:
           node-version: "20"
       - run: npm run check
       - run: npm test
+
+  kosit-e2e-and-red-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Valid fixtures MUST PASS via real KoSIT v1.6.3 (default engine=kosit)
+        id: kosit_pass
+        uses: ./
+        with:
+          files: "fixtures/base-ubl.xml,fixtures/base-cii.xml,fixtures/base-zugferd-cii.xml"
+          kosit-cache-dir: "${{ runner.temp }}/kosit-cache"
+          report-path: "out/pass-report.json"
+          sarif-path: "out/pass-report.sarif"
+
+      - name: Assert kosit-local v1.6.3 ran and accepted valid fixtures
+        run: |
+          test "${{ steps.kosit_pass.outputs.valid }}" = "true"
+          test "${{ steps.kosit_pass.outputs.engine_mode }}" = "kosit-local"
+          test "${{ steps.kosit_pass.outputs.kosit_version }}" = "1.6.3"
+          test "${{ steps.kosit_pass.outputs.files_checked }}" = "3"
+
+      - name: RED-TEST — Broken BR-DE-15 XRechnung MUST FAIL RED (exit 1) in real KoSIT v1.6.3
+        shell: bash
+        run: |
+          set +e
+          env \
+            "GITHUB_WORKSPACE=$PWD" \
+            "INPUT_FILES=fixtures/invalid-br-de-15-ubl.xml" \
+            "INPUT_ENGINE=kosit" \
+            "INPUT_KOSIT-CACHE-DIR=$RUNNER_TEMP/kosit-cache" \
+            "INPUT_REPORT-PATH=out/red-br-de-15.json" \
+            "INPUT_SARIF-PATH=out/red-br-de-15.sarif" \
+            node src/action.mjs
+          RC=$?
+          set -e
+          echo "BR-DE-15 exit code: $RC"
+          test "$RC" -eq 1
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync("out/red-br-de-15.json", "utf8"));
+            if (r.engineMode !== "kosit-local") throw new Error("Expected kosit-local, got " + r.engineMode);
+            if (r.valid !== false) throw new Error("Expected valid=false");
+            if (!r.files[0].findings.some(f => f.rule_id === "BR-DE-15" && f.severity === "ERROR" && f.source === "kosit-v1.6.3")) {
+              throw new Error("Missing KoSIT BR-DE-15 ERROR finding: " + JSON.stringify(r.files[0].findings));
+            }
+            const s = JSON.parse(fs.readFileSync("out/red-br-de-15.sarif", "utf8"));
+            if (!s.runs[0].results.some(x => x.ruleId === "BR-DE-15")) {
+              throw new Error("Missing BR-DE-15 in SARIF output");
+            }
+            console.log("RED-TEST OK: real KoSIT v1.6.3 caught BR-DE-15 and exited 1.");
+          '
+
+      - name: RED-TEST — Invalid Leitweg-ID Mod-97-10 MUST FAIL RED (exit 1) via supplemental check
+        shell: bash
+        run: |
+          set +e
+          env \
+            "GITHUB_WORKSPACE=$PWD" \
+            "INPUT_FILES=fixtures/invalid-leitweg-checksum-ubl.xml" \
+            "INPUT_ENGINE=kosit" \
+            "INPUT_SUPPLEMENTAL-CHECKS=true" \
+            "INPUT_KOSIT-CACHE-DIR=$RUNNER_TEMP/kosit-cache" \
+            "INPUT_REPORT-PATH=out/red-leitweg.json" \
+            "INPUT_SARIF-PATH=out/red-leitweg.sarif" \
+            node src/action.mjs
+          RC=$?
+          set -e
+          echo "Leitweg-ID exit code: $RC"
+          test "$RC" -eq 1
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync("out/red-leitweg.json", "utf8"));
+            if (r.valid !== false) throw new Error("Expected valid=false");
+            if (!r.files[0].findings.some(f => f.rule_id === "BR-DE-15-CHECKSUM" && f.source === "liebreich-supplemental")) {
+              throw new Error("Missing supplemental BR-DE-15-CHECKSUM: " + JSON.stringify(r.files[0].findings));
+            }
+            console.log("RED-TEST OK: supplemental check caught BR-DE-15-CHECKSUM and exited 1.");
+          '
+
+      - name: Verify KoSIT-only (supplemental-checks=false) accepts invalid Leitweg checksum honestly
+        shell: bash
+        run: |
+          env \
+            "GITHUB_WORKSPACE=$PWD" \
+            "INPUT_FILES=fixtures/invalid-leitweg-checksum-ubl.xml" \
+            "INPUT_ENGINE=kosit" \
+            "INPUT_SUPPLEMENTAL-CHECKS=false" \
+            "INPUT_KOSIT-CACHE-DIR=$RUNNER_TEMP/kosit-cache" \
+            "INPUT_REPORT-PATH=out/kosit-only-leitweg.json" \
+            "INPUT_SARIF-PATH=out/kosit-only-leitweg.sarif" \
+            node src/action.mjs
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync("out/kosit-only-leitweg.json", "utf8"));
+            if (r.valid !== true) throw new Error("Expected KoSIT-only acceptance of invalid Leitweg checksum");
+            console.log("HONESTY CHECK OK: KoSIT-only accepted invalid Leitweg check digit as documented.");
+          '
+
+      - name: Explicit quick-offline opt-in runs fast with disclaimer
+        run: |
+          env \
+            "GITHUB_WORKSPACE=$PWD" \
+            "INPUT_FILES=fixtures/base-ubl.xml" \
+            "INPUT_ENGINE=quick-offline" \
+            "INPUT_REPORT-PATH=out/quick.json" \
+            "INPUT_SARIF-PATH=out/quick.sarif" \
+            node src/action.mjs
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync("out/quick.json", "utf8"));
+            if (r.engineMode !== "quick-offline-heuristic") throw new Error("Wrong mode");
+            if (!r.disclaimer || !r.disclaimer.includes("NOT KoSIT")) throw new Error("Missing disclaimer");
+            console.log("quick-offline disclaimer OK.");
+          '

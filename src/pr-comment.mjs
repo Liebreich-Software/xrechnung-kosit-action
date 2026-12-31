@@ -3,7 +3,13 @@
  * Escapes untrusted XML/filename values to block Markdown/HTML injection.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { KOSIT_VALIDATOR_URL, RULE_DOCS_URL, SELFHOST_KIT_URL, FIX_PACK_URL } from "./xrechnung-engine.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version || "1.1.0";
 
 export const COMMENT_MARKER = "<!-- xrechnung-kosit-action -->";
 
@@ -20,19 +26,36 @@ export function escapeMd(val) {
 
 export function buildPrCommentBody(report) {
   const badge = report.valid ? "PASS" : "FAIL";
+  const engineLabel =
+    report.engineMode === "kosit-local"
+      ? `KoSIT Validator v${report.kositVersion || "1.6.3"} (local JVM, XRechnung 3.0.2)`
+      : report.engineMode === "kosit-http"
+      ? "KoSIT HTTP Daemon"
+      : "quick-offline-heuristic (NOT KoSIT Schematron)";
+
   const lines = [
     COMMENT_MARKER,
     `## Liebreich XRechnung / ZUGFeRD / Peppol CI Gate — **${badge}**`,
     "",
+  ];
+
+  if (report.engineMode === "quick-offline-heuristic") {
+    lines.push(
+      "> **Warning:** `engine: quick-offline` ran a fast JS heuristic pre-check only — **NOT** KoSIT XSD/Schematron validation. Use default `engine: kosit` (real KoSIT v1.6.3) for authoritative checks.",
+      ""
+    );
+  }
+
+  lines.push(
     `| Metric | Value |`,
     `| :--- | :--- |`,
+    `| Engine | \`${escapeMd(engineLabel)}\` |`,
     `| Files Checked | ${report.filesChecked} |`,
     `| Files Failed | ${report.filesFailed} |`,
     `| Errors | ${report.errorsCount} |`,
     `| Warnings | ${report.warningsCount} |`,
-    `| Mode | \`${escapeMd(report.engineMode)}\` |`,
-    "",
-  ];
+    ""
+  );
 
   const allFindings = [];
   for (const r of report.files || []) {
@@ -43,12 +66,13 @@ export function buildPrCommentBody(report) {
 
   if (allFindings.length) {
     lines.push("### Findings (showing up to 20)", "");
-    lines.push("| Severity | File | Rule | BT | Message | Guide |");
+    lines.push("| Severity | Source | File | Rule | Message | Guide |");
     lines.push("| :--- | :--- | :--- | :--- | :--- | :--- |");
     for (const f of allFindings.slice(0, 20)) {
       const docUrl = /^https:\/\/liebreichsoftware\.com\//.test(f.doc_url || "") ? f.doc_url : RULE_DOCS_URL;
+      const srcLabel = f.source || f.bt || "EN16931";
       lines.push(
-        `| ${escapeMd(f.severity)} | \`${escapeMd(f.file)}\` | \`${escapeMd(f.rule_id)}\` | ${escapeMd(f.bt)} | ${escapeMd(f.message)} | [Docs](${docUrl}) |`
+        `| ${escapeMd(f.severity)} | \`${escapeMd(srcLabel)}\` | \`${escapeMd(f.file)}\` | \`${escapeMd(f.rule_id)}\` | ${escapeMd(f.message)} | [Docs](${docUrl}) |`
       );
     }
     if (allFindings.length > 20) {
@@ -56,7 +80,7 @@ export function buildPrCommentBody(report) {
     }
     lines.push("");
   } else {
-    lines.push("All checked invoices passed EN 16931 / XRechnung 3.0.2 / Peppol checks with `0` blocking errors.", "");
+    lines.push("All checked invoices passed with `0` blocking errors and `0` warnings.", "");
   }
 
   lines.push(
@@ -82,7 +106,7 @@ export async function upsertPrComment({
   const headers = {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${token}`,
-    "User-Agent": "xrechnung-kosit-action/1.0.0",
+    "User-Agent": `xrechnung-kosit-action/${PKG_VERSION}`,
     "Content-Type": "application/json",
   };
   const listUrl = `${apiBase}/repos/${repo}/issues/${Number(prNumber)}/comments?per_page=100`;

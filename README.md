@@ -1,40 +1,65 @@
-# Liebreich XRechnung / ZUGFeRD / Peppol CI Gate (`xrechnung-kosit-action`)
+# Liebreich XRechnung / ZUGFeRD / Peppol KoSIT CI Gate (`xrechnung-kosit-action`)
 
-Zero-dependency GitHub Action (`node20`) validating **XRechnung 3.0.2**, **ZUGFeRD 2.3 / Factur-X PDF/A-3**, and **Peppol EN 16931** XML invoices directly inside Pull Requests — **100% offline zero-egress by default** (no invoice bytes ever leave your runner).
+Zero-dependency GitHub Action (`node20`) that runs **real KoSIT Validator v1.6.3** (`itplr-kosit/validator` + `validator-configuration-xrechnung` `2026-08-31`) **directly inside your CI runner** — with **SHA-256 pinning**, **single-JVM batching**, **0 invoice bytes uploaded**, **SARIF 2.1.0**, and **sticky PR comments**.
 
-## Why Teams Add This Before `01.01.2027`
+> **Honesty notice (`v1.1.0`):** In `v1.0.0`, the default mode only ran a local JS heuristic unless `kosit-url` was set. As of **`v1.1.0`**, **`engine: "kosit"` is the default** and fails closed (exit `2`) if Java is missing or a SHA-256 digest fails — **never** silently downgrading to a heuristic.
 
-Germany's B2B e-invoicing mandate requires structured EN 16931 reception & rollout without silent arithmetic (`BR-CO-10`, `BR-S-08`, `BR-CO-15`, `BR-CO-17`), contact (`BR-DE-2`), payment (`BR-DE-1`), Leitweg-ID Mod-97 (`BR-DE-15`), or Peppol (`PEPPOL-EN16931-R008`, `R054`) rejections. Catch broken ERP templates on every PR before customers reject them.
+## Validation Modes (Explicit & Separated)
 
-## Features
+| `engine` | What actually executes | Network egress | When to use |
+| :--- | :--- | :--- | :--- |
+| **`kosit` (default)** | **Real KoSIT Validator v1.6.3** (XSD + EN 16931 + XRechnung 3.0.2 Schematron) in one local JVM batch + optional clearly tagged `liebreich-supplemental` checks (Leitweg-ID Mod-97-10 `BR-DE-15-CHECKSUM`, IBAN Mod-97) | Downloads **only** public SHA-256-pinned JAR (`10.2 MiB` / `10.6 MB`) & config ZIP (`0.5 MB`) once into `$RUNNER_TEMP`; **0 invoice bytes leave the runner** (or pass `kosit-jar-path` + `kosit-config-dir` for 100% air-gapped runners) | Authoritative PR/CI validation |
+| **`kosit-http`** | Sends XML to your self-hosted KoSIT v1.6.3 HTTP daemon (`kosit-url`) and parses the returned VARL XML report (`rep:report`) | Only to your configured `kosit-url` | Shared internal KoSIT server / `liebreich-selfhost-kit` |
+| **`quick-offline`** | Zero-JVM JS pre-check heuristic (**NOT KoSIT Schematron** — emits loud warning & disclaimer in stdout, JSON, SARIF, PR comment, and Step Summary) | **0 bytes** | Optional `< 1s` pre-commit / Java-less runners |
 
-- **Zero npm dependencies · 100% offline by default** (`zeroEgress: true`)
-- **UBL 2.1, UN/CEFACT CII & ZUGFeRD/Factur-X PDF/A-3** extraction with zip-bomb `maxOutputLength` protection
-- **UTF-8 / UTF-16 LE/BE BOM / ISO-8859-1 / cp1252** decoding for real DATEV/Sage/.NET exports
-- **Exact BigInt cent arithmetic** (`0` floating-point rounding bugs)
-- **XXE / DOCTYPE / ENTITY & null-byte rejection** + `fs.realpathSync` workspace jail
-- **Optional KoSIT v1.6.3 HTTP mode** (`kosit-url` input) for self-hosted Docker KoSIT runners
-- **SARIF 2.1.0 + JSON + `$GITHUB_STEP_SUMMARY` + sticky PR comment** linking straight to exact error guides under [`liebreichsoftware.com/tools/de/xrechnung-fehler/`](https://liebreichsoftware.com/tools/de/xrechnung-fehler/)
+## Pinned Upstream Artifacts (SHA-256 Verified)
+
+- `validator-1.6.3-standalone.jar` (`itplr-kosit/validator` `v1.6.3`)
+  `sha256: 799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9`
+- `xrechnung-3.0.2-validator-configuration-2026-08-31.zip` (`itplr-kosit/validator-configuration-xrechnung` `v2026-08-31`)
+  `sha256: 2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8`
+
+Pure-Node ZIP extraction blocks Zip-Slip traversal, symlinks, and decompression bombs. Every invoice is passed to `java` via `execFileSync(..., { shell: false })` under sanitized temp filenames after XXE/null-byte pre-guards.
+
+## Why Supplemental Checks Matter (`BR-DE-15` vs `BR-DE-15-CHECKSUM`)
+
+- Missing `BT-10` (`BuyerReference`) triggers real **KoSIT `BR-DE-15`** (`source: "kosit-v1.6.3"`, tested red in CI via `fixtures/invalid-br-de-15-ubl.xml`).
+- An invalid Leitweg-ID ISO 7064 Mod-97-10 check digit (e.g. `991-12345-67` instead of `991-12345-73`) is **accepted by KoSIT Schematron** — our optional supplemental check (`supplemental-checks: "true"`) catches it as `BR-DE-15-CHECKSUM` (`source: "liebreich-supplemental"`, tested red in CI via `fixtures/invalid-leitweg-checksum-ubl.xml`) without ever conflating it with KoSIT findings.
 
 ## Quickstart
 
 ```yaml
+- uses: actions/setup-java@v4
+  with:
+    distribution: temurin
+    java-version: "21"
+
 - uses: Liebreich-Software/xrechnung-kosit-action@v1
   with:
     files: "invoices"
-    profile: "xrechnung-3.0"
+    engine: "kosit"
+    supplemental-checks: "true"
     fail-on-error: "true"
     comment-pr: "true"
     github-token: ${{ github.token }}
 ```
 
-## Full KoSIT v1.6.3 Air-Gapped Self-Host Kit
+### Air-Gapped Runner (0 Downloads)
 
-Need full Schematron KoSIT v1.6.3 validation inside your private network / ERP pipeline?
-- Live validator & single-error diagnosis: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/)
-- Air-gapped RAM-only Docker Self-Host Kit (`€490/yr` Single Company · `€1,490/yr` Agency/System House, final prices § 19 UStG, zero phone-home): [liebreichsoftware.com/de/kosit-selfhost-kanzlei/](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/)
+```yaml
+- uses: Liebreich-Software/xrechnung-kosit-action@v1
+  with:
+    files: "invoices"
+    kosit-jar-path: "/opt/kosit/validator-1.6.3-standalone.jar"
+    kosit-config-dir: "/opt/kosit/config"
+```
+
+## Links & Self-Host Kit
+
+- Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/)
+- Air-gapped Docker Self-Host Kit (RAM-only KoSIT v1.6.3, `€490/yr` Company · `€1,490/yr` Agency, Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.): [liebreichsoftware.com/de/kosit-selfhost-kanzlei/](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/)
 - 48h Export Fix Pack (`€390`, § 19 UStG): [liebreichsoftware.com/de/e-rechnung-48h-fix/](https://liebreichsoftware.com/de/e-rechnung-48h-fix/)
 
 ## Legal Notice
 
-Technical validation output only; no legal or tax advice (§ 2 RDG). Final prices per § 19 UStG (no VAT charged).
+Technical validation output only; no legal or tax advice (§ 2 RDG). Independent project — not affiliated with or endorsed by KoSIT / Xeinkauf. Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.

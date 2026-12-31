@@ -1,8 +1,18 @@
 #!/usr/bin/env node
 /**
- * GitHub Action entrypoint for `xrechnung-kosit-action`.
- * Enforces fs.realpathSync workspace jail, zero runtime deps, safe annotation escaping,
- * optional live KoSIT HTTP validation, SARIF 2.1.0 export, and optional sticky PR comment.
+ * GitHub Action entrypoint for `xrechnung-kosit-action` v1.1.0.
+ *
+ * Default engine (`kosit`):
+ *   - Downloads & caches SHA-256-pinned `itplr-kosit/validator` v1.6.3 and
+ *     `validator-configuration-xrechnung` 2026-08-31 (or uses pre-installed air-gapped paths).
+ *   - Runs REAL Java KoSIT XSD + EN 16931 + XRechnung 3.0.2 Schematron locally (0 invoice bytes uploaded).
+ *   - Fails closed (exit 2) if Java is missing or SHA-256 verification fails — NO silent fallback.
+ *   - Optionally appends clearly tagged supplemental checks (`liebreich-supplemental`) that KoSIT
+ *     Schematron omits (Leitweg-ID Mod-97-10 BR-DE-15-CHECKSUM, IBAN Mod-97).
+ *
+ * Alternative engines:
+ *   - `kosit-http`: POSTs XML to a self-hosted KoSIT v1.6.3 HTTP daemon and parses VARL XML report.
+ *   - `quick-offline`: Explicit opt-in JS heuristic pre-check (loudly marked NOT KoSIT Schematron).
  */
 
 import fs from "node:fs";
@@ -15,9 +25,22 @@ import {
   RULE_DOCS_URL,
   SELFHOST_KIT_URL,
 } from "./xrechnung-engine.mjs";
+import {
+  KOSIT_VERSION,
+  KOSIT_CONFIG_VERSION,
+  checkJavaAvailable,
+  ensureKositRuntime,
+  parseKositReportXml,
+  runKositBatch,
+} from "./kosit-runner.mjs";
 import { buildPrCommentBody, upsertPrComment } from "./pr-comment.mjs";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version || "1.1.0";
 const ALLOWED_EXTS = new Set([".xml", ".pdf"]);
+const SUPPLEMENTAL_RULE_IDS = new Set(["BR-DE-15-CHECKSUM", "IBAN-MOD97"]);
+const QUICK_OFFLINE_DISCLAIMER =
+  "quick-offline mode runs a zero-JVM JS heuristic pre-check only — NOT KoSIT XSD/Schematron validation. Set engine: 'kosit' (default) for KoSIT v1.6.3 validation.";
 
 export function escapeWorkflowCmd(val) {
   return String(val ?? "").replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
@@ -32,7 +55,6 @@ export function resolveInsideWorkspace(workspaceRootReal, relOrAbs) {
   if (fs.existsSync(candidate)) {
     targetReal = fs.realpathSync(candidate);
   } else {
-    // Walk up to nearest existing ancestor so nested output dirs (e.g. out/report.json) work safely.
     const missingParts = [];
     let probe = candidate;
     while (!fs.existsSync(probe)) {
@@ -95,6 +117,7 @@ export function buildSarif(report) {
   const rulesMap = new Map();
   for (const fileRes of report.files || []) {
     for (const f of fileRes.findings || []) {
+      if (f.severity === "INFO") continue;
       if (!rulesMap.has(f.rule_id)) {
         rulesMap.set(f.rule_id, {
           id: f.rule_id,
@@ -105,7 +128,7 @@ export function buildSarif(report) {
       results.push({
         ruleId: f.rule_id,
         level: f.severity === "ERROR" ? "error" : "warning",
-        message: { text: `[${f.bt || "EN16931"}] ${f.message}` },
+        message: { text: `[${f.source || f.bt || "EN16931"}] ${f.message}` },
         locations: [
           {
             physicalLocation: {
@@ -124,9 +147,14 @@ export function buildSarif(report) {
       {
         tool: {
           driver: {
-            name: "Liebreich XRechnung / ZUGFeRD / Peppol Validator",
+            name:
+              report.engineMode === "kosit-local"
+                ? `Liebreich XRechnung Gate (KoSIT Validator ${report.kositVersion || KOSIT_VERSION})`
+                : report.engineMode === "kosit-http"
+                ? "Liebreich XRechnung Gate (KoSIT HTTP)"
+                : "Liebreich XRechnung Gate (quick-offline heuristic — NOT KoSIT)",
             informationUri: RULE_DOCS_URL,
-            version: "1.0.0",
+            version: PKG_VERSION,
             rules: [...rulesMap.values()],
           },
         },
@@ -136,7 +164,46 @@ export function buildSarif(report) {
   };
 }
 
-async function validateWithOptionalKosit(xmlBuf, kositUrl, apiKey, fetchFn = globalThis.fetch) {
+function mapKositReportToFindings(kositRes) {
+  const findings = [];
+  if (kositRes.noScenarioMatched) {
+    findings.push({
+      rule_id: "KOSIT-NO-SCENARIO",
+      severity: "ERROR",
+      bt: "BT-24",
+      source: "kosit-v1.6.3",
+      title: "No KoSIT validation scenario matched",
+      message: "KoSIT Validator could not match the XML CustomizationID / root element to any XRechnung 3.0.2 or EN 16931 scenario.",
+      doc_url: resolveRuleDocUrl("BR-DE-21", "NOSCENARIOMATCHED"),
+    });
+  }
+  for (const m of kositRes.messages || []) {
+    findings.push({
+      rule_id: m.code,
+      severity: m.severity,
+      bt: m.location || "KoSIT",
+      source: "kosit-v1.6.3",
+      title: m.code,
+      message: m.text,
+      location: m.location || "",
+      doc_url: resolveRuleDocUrl(m.code, m.text),
+    });
+  }
+  if (!kositRes.accepted && !findings.some((f) => f.severity === "ERROR")) {
+    findings.push({
+      rule_id: "KOSIT-REJECTED",
+      severity: "ERROR",
+      bt: "KoSIT",
+      source: "kosit-v1.6.3",
+      title: "Rejected by KoSIT Validator",
+      message: "KoSIT assessment rejected the document without an explicit error message element.",
+      doc_url: RULE_DOCS_URL,
+    });
+  }
+  return findings;
+}
+
+async function validateWithKositHttp(xmlBuf, kositUrl, apiKey, fetchFn = globalThis.fetch) {
   const parsedUrl = new URL(kositUrl);
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
     throw new Error(`Unsupported kosit-url protocol: ${parsedUrl.protocol}`);
@@ -152,8 +219,12 @@ async function validateWithOptionalKosit(xmlBuf, kositUrl, apiKey, fetchFn = glo
     throw new Error(`KoSIT endpoint returned HTTP ${resp.status}`);
   }
   const body = await resp.text();
-  const valid = resp.status === 200 && /valid="true"/.test(body) && /<[^>]*accept\b/.test(body);
-  return { kositHttpStatus: resp.status, kositAccepted: valid, kositReportLength: body.length };
+  const parsed = parseKositReportXml(body);
+  return {
+    ...parsed,
+    kositHttpStatus: resp.status,
+    kositReportLength: body.length,
+  };
 }
 
 function setOutput(outputFile, name, val) {
@@ -166,7 +237,42 @@ function readInput(env, key, fallback = "") {
   return env[envKey] !== undefined ? String(env[envKey]).trim() : fallback;
 }
 
-export async function runAction(env = process.env, { fetchFn = globalThis.fetch } = {}) {
+function resolveEngineMode(rawEngine, kositUrl) {
+  const e = String(rawEngine || "").trim().toLowerCase();
+  if (e === "quick-offline") return "quick-offline-heuristic";
+  if (e === "kosit-http") {
+    if (!kositUrl) throw new Error("engine='kosit-http' requires non-empty 'kosit-url'.");
+    return "kosit-http";
+  }
+  if (!e || e === "kosit" || e === "kosit-local") {
+    return kositUrl ? "kosit-http" : "kosit-local";
+  }
+  throw new Error(`Invalid engine '${rawEngine}'. Allowed: 'kosit', 'kosit-http', 'quick-offline'.`);
+}
+
+function hasUnsafeXmlPrecheck(xmlBuf) {
+  const head = xmlBuf.subarray(0, 65536).toString("latin1");
+  if (xmlBuf.includes(0x00)) {
+    // Allow UTF-16 BOM documents through to decoder/validator.
+    const isUtf16 =
+      (xmlBuf.length >= 2 && xmlBuf[0] === 0xff && xmlBuf[1] === 0xfe) ||
+      (xmlBuf.length >= 2 && xmlBuf[0] === 0xfe && xmlBuf[1] === 0xff);
+    if (!isUtf16) {
+      return { rule_id: "XML-NULL-BYTE", message: "XML payload contains null bytes (rejected before validator)." };
+    }
+  }
+  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(head)) {
+    return { rule_id: "XML-XXE-GUARD", message: "DOCTYPE/ENTITY declarations are forbidden (XXE defense)." };
+  }
+  return null;
+}
+
+export async function runAction(env = process.env, deps = {}) {
+  const fetchFn = deps.fetchFn || globalThis.fetch;
+  const checkJavaFn = deps.checkJavaFn || checkJavaAvailable;
+  const ensureRuntimeFn = deps.ensureRuntimeFn || ensureKositRuntime;
+  const runKositBatchFn = deps.runKositBatchFn || runKositBatch;
+
   const workspaceRoot = env.GITHUB_WORKSPACE || process.cwd();
   let workspaceRootReal;
   try {
@@ -177,15 +283,28 @@ export async function runAction(env = process.env, { fetchFn = globalThis.fetch 
   }
 
   const rawFiles = readInput(env, "files", "invoices");
+  const rawEngine = readInput(env, "engine", "kosit");
   const profile = readInput(env, "profile", "auto");
+  const supplementalChecks = readInput(env, "supplemental-checks", "true").toLowerCase() !== "false";
   const failOnError = readInput(env, "fail-on-error", "true").toLowerCase() !== "false";
   const failOnWarning = readInput(env, "fail-on-warning", "false").toLowerCase() === "true";
   const reportPathIn = readInput(env, "report-path", "xrechnung-report.json");
   const sarifPathIn = readInput(env, "sarif-path", "xrechnung-report.sarif");
+  const kositJarPath = readInput(env, "kosit-jar-path", "");
+  const kositConfigDir = readInput(env, "kosit-config-dir", "");
+  const kositCacheDir = readInput(env, "kosit-cache-dir", "");
   const kositUrl = readInput(env, "kosit-url", "");
   const apiKey = readInput(env, "api-key", "");
   const commentPr = readInput(env, "comment-pr", "false").toLowerCase() === "true";
   const githubToken = readInput(env, "github-token", "");
+
+  let engineMode;
+  try {
+    engineMode = resolveEngineMode(rawEngine, kositUrl);
+  } catch (err) {
+    console.error(`::error::${escapeWorkflowCmd(err.message)}`);
+    return 2;
+  }
 
   let targets;
   try {
@@ -200,76 +319,187 @@ export async function runAction(env = process.env, { fetchFn = globalThis.fetch 
     return 2;
   }
 
-  const results = [];
-  const engineMode = kositUrl ? "kosit-http" : "offline-zero-egress";
+  if (engineMode === "quick-offline-heuristic") {
+    console.log(`::warning::${QUICK_OFFLINE_DISCLAIMER}`);
+  }
+
+  // Prepare real KoSIT local runtime up front (fail-closed — zero silent fallback!).
+  let kositRuntime = null;
+  if (engineMode === "kosit-local") {
+    const javaCheck = checkJavaFn();
+    if (!javaCheck.available) {
+      console.error(`::error::${escapeWorkflowCmd(javaCheck.error)}`);
+      return 2;
+    }
+    try {
+      kositRuntime = await ensureRuntimeFn({
+        jarPath: kositJarPath,
+        configDir: kositConfigDir,
+        cacheDir: kositCacheDir,
+        fetchFn,
+      });
+    } catch (err) {
+      console.error(`::error::KoSIT runtime setup failed (fail-closed): ${escapeWorkflowCmd(err.message)}`);
+      return 2;
+    }
+  }
+
+  // Phase 1: Read files, extract PDF XML, apply XXE/null-byte pre-guards.
+  const prepared = [];
+  const kositQueue = [];
 
   for (const t of targets) {
     const buf = fs.readFileSync(t.abs);
     const isPdf = buf.subarray(0, 5).toString("latin1") === "%PDF-" || t.rel.toLowerCase().endsWith(".pdf");
     let xmlBuf = buf;
-    let res;
+    let syntax = "XML";
+    let preError = null;
+
     if (isPdf) {
       const ext = extractXmlFromPdfBuffer(buf);
       if (ext.errorCode) {
-        res = {
-          file: t.rel,
-          valid: false,
-          status: "FAIL",
-          zeroEgress: !kositUrl,
-          syntax: "PDF (unsafe/oversize)",
-          profile,
-          errorCount: 1,
-          warningCount: 0,
-          findings: [{ rule_id: ext.errorCode, severity: "ERROR", bt: "PDF/A-3", title: ext.errorCode, message: ext.errorMsg, doc_url: resolveRuleDocUrl("ZUGFERD-NO-XML") }],
-        };
+        xmlBuf = null;
+        syntax = "PDF (unsafe/oversize)";
+        preError = { rule_id: ext.errorCode, bt: "PDF/A-3", message: ext.errorMsg, doc_url: resolveRuleDocUrl("ZUGFERD-NO-XML") };
       } else if (!ext.xml) {
-        res = {
-          file: t.rel,
-          valid: false,
-          status: "FAIL",
-          zeroEgress: !kositUrl,
-          syntax: "PDF (no embedded XML)",
-          profile,
-          errorCount: 1,
-          warningCount: 0,
-          findings: [{ rule_id: "ZUGFERD-NO-XML", severity: "ERROR", bt: "PDF/A-3", title: "No embedded EN 16931 XML", message: "PDF lacks embedded ZUGFeRD/Factur-X XML.", doc_url: resolveRuleDocUrl("ZUGFERD-NO-XML") }],
-        };
+        xmlBuf = null;
+        syntax = "PDF (no embedded XML)";
+        preError = { rule_id: "ZUGFERD-NO-XML", bt: "PDF/A-3", message: "PDF lacks embedded ZUGFeRD/Factur-X XML.", doc_url: resolveRuleDocUrl("ZUGFERD-NO-XML") };
       } else {
         xmlBuf = ext.xml;
-        res = validateXmlBuffer(xmlBuf, { fileLabel: t.rel, profile });
-        res.syntax = `ZUGFeRD/Factur-X PDF (${res.syntax})`;
+        syntax = "ZUGFeRD/Factur-X PDF";
       }
-    } else {
-      res = validateXmlBuffer(buf, { fileLabel: t.rel, profile });
     }
 
-    if (kositUrl && xmlBuf && res.syntax !== "PDF (no embedded XML)" && res.syntax !== "PDF (unsafe/oversize)") {
-      try {
-        const kositRes = await validateWithOptionalKosit(xmlBuf, kositUrl, apiKey, fetchFn);
-        res.zeroEgress = false;
-        res.kosit = kositRes;
-        if (!kositRes.kositAccepted) {
-          res.valid = false;
-          res.status = "FAIL";
-          res.errorCount += 1;
-          res.findings.push({
-            rule_id: "KOSIT-REJECTED",
-            severity: "ERROR",
-            bt: "KoSIT",
-            title: "Rejected by KoSIT Validator",
-            message: `KoSIT endpoint returned HTTP ${kositRes.kositHttpStatus} (not accepted).`,
-            doc_url: RULE_DOCS_URL,
-          });
-        }
-      } catch (err) {
-        console.error(`::error::KoSIT validation failed for ${escapeWorkflowCmd(t.rel)}: ${escapeWorkflowCmd(err.message)}`);
-        return 2;
+    if (xmlBuf && !preError) {
+      const unsafe = hasUnsafeXmlPrecheck(xmlBuf);
+      if (unsafe) {
+        preError = {
+          rule_id: unsafe.rule_id,
+          bt: "XML",
+          message: unsafe.message,
+          doc_url: RULE_DOCS_URL,
+        };
+        xmlBuf = null;
       }
+    }
+
+    const item = { target: t, xmlBuf, syntax, preError };
+    prepared.push(item);
+    if (xmlBuf && engineMode === "kosit-local") {
+      kositQueue.push({ key: t.rel, xmlBuf });
+    }
+  }
+
+  // Phase 2: Execute single-JVM KoSIT batch when in kosit-local mode.
+  const kositByKey = new Map();
+  if (engineMode === "kosit-local" && kositQueue.length) {
+    try {
+      const batchRes = runKositBatchFn(kositQueue, kositRuntime);
+      for (const r of batchRes) kositByKey.set(r.key, r);
+    } catch (err) {
+      console.error(`::error::KoSIT Validator execution failed: ${escapeWorkflowCmd(err.message)}`);
+      return 2;
+    }
+  }
+
+  // Phase 3: Build per-file results.
+  const results = [];
+  for (const item of prepared) {
+    const t = item.target;
+    let res;
+
+    if (item.preError) {
+      res = {
+        file: t.rel,
+        valid: false,
+        status: "FAIL",
+        zeroEgress: engineMode !== "kosit-http",
+        syntax: item.syntax,
+        profile,
+        engineMode,
+        errorCount: 1,
+        warningCount: 0,
+        infoCount: 0,
+        findings: [
+          {
+            rule_id: item.preError.rule_id,
+            severity: "ERROR",
+            bt: item.preError.bt,
+            source: "pre-guard",
+            title: item.preError.rule_id,
+            message: item.preError.message,
+            doc_url: item.preError.doc_url,
+          },
+        ],
+      };
+    } else if (engineMode === "quick-offline-heuristic") {
+      const heur = validateXmlBuffer(item.xmlBuf, { fileLabel: t.rel, profile });
+      res = {
+        ...heur,
+        engineMode,
+        disclaimer: QUICK_OFFLINE_DISCLAIMER,
+        syntax: item.syntax === "ZUGFeRD/Factur-X PDF" ? `ZUGFeRD/Factur-X PDF (${heur.syntax})` : heur.syntax,
+        infoCount: 0,
+        findings: (heur.findings || []).map((f) => ({ ...f, source: "quick-offline-heuristic" })),
+      };
+    } else {
+      let kositRes;
+      if (engineMode === "kosit-local") {
+        kositRes = kositByKey.get(t.rel);
+      } else {
+        try {
+          kositRes = await validateWithKositHttp(item.xmlBuf, kositUrl, apiKey, fetchFn);
+        } catch (err) {
+          console.error(`::error::KoSIT HTTP validation failed for ${escapeWorkflowCmd(t.rel)}: ${escapeWorkflowCmd(err.message)}`);
+          return 2;
+        }
+      }
+
+      const findings = mapKositReportToFindings(kositRes);
+      let syntax = item.syntax;
+
+      if (supplementalChecks) {
+        const heur = validateXmlBuffer(item.xmlBuf, { fileLabel: t.rel, profile });
+        syntax = item.syntax === "ZUGFeRD/Factur-X PDF" ? `ZUGFeRD/Factur-X PDF (${heur.syntax})` : heur.syntax;
+        for (const f of heur.findings || []) {
+          if (SUPPLEMENTAL_RULE_IDS.has(f.rule_id) && !findings.some((x) => x.rule_id === f.rule_id)) {
+            findings.push({ ...f, source: "liebreich-supplemental" });
+          }
+        }
+      }
+
+      const errorCount = findings.filter((f) => f.severity === "ERROR").length;
+      const warningCount = findings.filter((f) => f.severity === "WARNING").length;
+      const infoCount = findings.filter((f) => f.severity === "INFO").length;
+      const valid = kositRes.accepted && errorCount === 0;
+
+      res = {
+        file: t.rel,
+        valid,
+        status: valid ? "PASS" : "FAIL",
+        zeroEgress: engineMode !== "kosit-http",
+        syntax,
+        profile,
+        engineMode,
+        kosit: {
+          engineName: kositRes.engineName,
+          scenario: kositRes.scenario,
+          accepted: kositRes.accepted,
+          validAttr: kositRes.validAttr,
+          noScenarioMatched: kositRes.noScenarioMatched,
+          configVersion: engineMode === "kosit-local" ? KOSIT_CONFIG_VERSION : undefined,
+        },
+        errorCount,
+        warningCount,
+        infoCount,
+        findings,
+      };
     }
 
     for (const f of res.findings || []) {
-      const level = f.severity === "ERROR" ? "error" : "warning";
-      console.log(`::${level} file=${escapeWorkflowCmd(t.rel)},line=1::[${escapeWorkflowCmd(f.rule_id)}] ${escapeWorkflowCmd(f.message)}`);
+      const level = f.severity === "ERROR" ? "error" : f.severity === "WARNING" ? "warning" : "notice";
+      console.log(`::${level} file=${escapeWorkflowCmd(t.rel)},line=1::[${escapeWorkflowCmd(f.rule_id)}] (${escapeWorkflowCmd(f.source || engineMode)}) ${escapeWorkflowCmd(f.message)}`);
     }
     results.push(res);
   }
@@ -278,11 +508,17 @@ export async function runAction(env = process.env, { fetchFn = globalThis.fetch 
   const warningsCount = results.reduce((s, r) => s + (r.warningCount || 0), 0);
   const filesFailed = results.filter((r) => !r.valid).length;
   const allValid = filesFailed === 0;
+  const kositVersionOut = engineMode === "kosit-local" ? KOSIT_VERSION : engineMode === "kosit-http" ? "http" : "";
 
   const report = {
-    schema: "liebreich-xrechnung-report/v1",
+    schema: "liebreich-xrechnung-report/v2",
+    actionVersion: PKG_VERSION,
     valid: allValid,
     engineMode,
+    kositVersion: kositVersionOut || null,
+    kositConfigVersion: engineMode === "kosit-local" ? KOSIT_CONFIG_VERSION : null,
+    supplementalChecks: engineMode === "quick-offline-heuristic" ? false : supplementalChecks,
+    disclaimer: engineMode === "quick-offline-heuristic" ? QUICK_OFFLINE_DISCLAIMER : null,
     filesChecked: results.length,
     filesFailed,
     errorsCount,
@@ -344,6 +580,7 @@ export async function runAction(env = process.env, { fetchFn = globalThis.fetch 
   setOutput(env.GITHUB_OUTPUT, "errors_count", errorsCount);
   setOutput(env.GITHUB_OUTPUT, "warnings_count", warningsCount);
   setOutput(env.GITHUB_OUTPUT, "engine_mode", engineMode);
+  setOutput(env.GITHUB_OUTPUT, "kosit_version", kositVersionOut);
   setOutput(env.GITHUB_OUTPUT, "report_path", outReport);
   setOutput(env.GITHUB_OUTPUT, "sarif_path", outSarif);
 

@@ -1,5 +1,5 @@
-name: "Liebreich XRechnung / ZUGFeRD / Peppol CI Gate"
-description: "Zero-dependency EN 16931, XRechnung 3.0.2, ZUGFeRD 2.3 & Peppol XML validator for PRs with optional KoSIT mode and PR comment."
+name: "Liebreich XRechnung / ZUGFeRD / Peppol KoSIT CI Gate"
+description: "Runs real KoSIT Validator v1.6.3 (XRechnung 3.0.2 / EN 16931 XSD + Schematron, SHA-256 pinned) locally in CI; opt-in quick-offline mode."
 author: "Liebreich Software"
 branding:
   icon: "file-text"
@@ -10,16 +10,24 @@ inputs:
     description: "Comma- or newline-separated XML/PDF file paths or directories (relative to workspace root)."
     required: false
     default: "invoices"
+  engine:
+    description: "Validation engine: 'kosit' (default: real KoSIT v1.6.3 JVM + XRechnung 3.0.2 Schematron, SHA-256 pinned), 'kosit-http' (self-hosted KoSIT daemon), or 'quick-offline' (fast JS heuristic pre-check only — NOT KoSIT Schematron)."
+    required: false
+    default: "kosit"
   profile:
-    description: "Validation profile: 'auto', 'xrechnung-3.0', or 'en16931'."
+    description: "Validation profile for supplemental/quick-offline checks: 'auto', 'xrechnung-3.0', or 'en16931'."
     required: false
     default: "auto"
+  supplemental-checks:
+    description: "In 'kosit'/'kosit-http' mode, also run clearly tagged supplemental checks KoSIT Schematron omits (e.g. Leitweg-ID Mod-97-10 BR-DE-15-CHECKSUM, IBAN Mod-97)."
+    required: false
+    default: "true"
   fail-on-error:
     description: "Exit non-zero (1) when validation errors are found ('true' or 'false')."
     required: false
     default: "true"
   fail-on-warning:
-    description: "Exit non-zero (1) when validation warnings are found ('true' or 'false')."
+    description: "Exit non-zero (1) when validation warnings (level=warning, excluding informational hints) are found ('true' or 'false')."
     required: false
     default: "false"
   report-path:
@@ -30,8 +38,20 @@ inputs:
     description: "Output path for GitHub Code Scanning SARIF 2.1.0 report (empty to disable)."
     required: false
     default: "xrechnung-report.sarif"
+  kosit-jar-path:
+    description: "Optional path to pre-installed validator-1.6.3-standalone.jar (air-gapped runners; skips download)."
+    required: false
+    default: ""
+  kosit-config-dir:
+    description: "Optional path to pre-installed unpacked XRechnung validator configuration directory containing scenarios.xml."
+    required: false
+    default: ""
+  kosit-cache-dir:
+    description: "Optional directory to cache the SHA-256-verified KoSIT JAR and config archive (defaults to $RUNNER_TEMP)."
+    required: false
+    default: ""
   kosit-url:
-    description: "Optional self-hosted KoSIT v1.6.3 daemon HTTP URL (e.g. http://127.0.0.1:8796/). Blank = 100% offline zero-egress."
+    description: "Optional self-hosted KoSIT v1.6.3 daemon HTTP URL (e.g. http://127.0.0.1:8796/). Setting this switches engine to 'kosit-http' unless engine='quick-offline'."
     required: false
     default: ""
   api-key:
@@ -59,7 +79,9 @@ outputs:
   warnings_count:
     description: "Total WARNING findings across all validated files."
   engine_mode:
-    description: "'offline-zero-egress' or 'kosit-http'."
+    description: "'kosit-local', 'kosit-http', or 'quick-offline-heuristic'."
+  kosit_version:
+    description: "KoSIT Validator version executed ('1.6.3' for kosit-local, 'http' for kosit-http, '' for quick-offline-heuristic)."
   report_path:
     description: "Written JSON report path (empty if disabled)."
   sarif_path:

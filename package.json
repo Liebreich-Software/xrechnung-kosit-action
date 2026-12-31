@@ -1,7 +1,7 @@
 {
   "name": "xrechnung-kosit-action",
-  "version": "1.0.0",
-  "description": "Zero-dependency GitHub Action validating XRechnung 3.0.2, ZUGFeRD 2.3 PDF/A-3, and Peppol EN 16931 XML invoices in CI/CD.",
+  "version": "1.1.0",
+  "description": "Zero-dependency GitHub Action running real KoSIT Validator v1.6.3 (XRechnung 3.0.2, ZUGFeRD 2.3 PDF/A-3, EN 16931) locally in CI with SHA-256 pinning and opt-in quick-offline mode.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test --test-reporter=spec tests/xrechnung_action.test.mjs",
-    "check": "node --check src/xrechnung-engine.mjs && node --check src/pr-comment.mjs && node --check src/action.mjs"
+    "check": "node --check src/kosit-runner.mjs && node --check src/xrechnung-engine.mjs && node --check src/pr-comment.mjs && node --check src/action.mjs"
   },
   "repository": {
     "type": "git",

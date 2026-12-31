@@ -1,4 +1,4 @@
-name: Validate E-Invoices (XRechnung / ZUGFeRD / Peppol)
+name: Validate E-Invoices (KoSIT v1.6.3 / XRechnung 3.0.2 / ZUGFeRD 2.3)
 
 on:
   pull_request:
@@ -17,11 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run Liebreich XRechnung / ZUGFeRD / Peppol Gate
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Validate invoices with real KoSIT Validator v1.6.3
         uses: Liebreich-Software/xrechnung-kosit-action@v1
         with:
           files: "invoices"
-          profile: "xrechnung-3.0"
+          engine: "kosit"
+          supplemental-checks: "true"
           fail-on-error: "true"
           comment-pr: "true"
           github-token: ${{ github.token }}
