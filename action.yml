@@ -1,5 +1,5 @@
 name: "Liebreich XRechnung / ZUGFeRD / Peppol KoSIT CI Gate"
-description: "Runs real KoSIT Validator v1.6.3 (XRechnung 3.0.2 / EN 16931 XSD + Schematron, SHA-256 pinned) locally in CI; opt-in quick-offline mode."
+description: "KoSIT v1.6.3 XRechnung 3.0.2 / EN 16931 XSD + Schematron CI gate (SHA-256 pinned); opt-in quick-offline mode."
 author: "Liebreich Software"
 branding:
   icon: "file-text"
