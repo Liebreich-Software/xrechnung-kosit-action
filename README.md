@@ -65,7 +65,9 @@ Local zero-JVM developer companions: `brew install liebreich-software/tap/xrechn
     kosit-config-dir: "/opt/kosit/config"
 ```
 
-## Links & Self-Host Kit
+## Links, Benchmark Study & Self-Host Kit
+
+- **Empirical Benchmark Study (DE):** [KoSIT v1.6.3 E-Rechnung 2027 Validator Benchmark (`XPTY0004` & Blindspots)](https://liebreichsoftware.com/studien/kosit-xrechnung-2027-validator-benchmark/) — reproduces **7/7** repeated EN 16931 singleton nodes where Saxon throws `XPTY0004` while KoSIT `varl/1` still emits `valid="true"` with `0` Schematron messages (`validator#214` / `#148`), plus [EN 2027 XRechnung Fix Overview](https://liebreichsoftware.com/en/germany-einvoicing-2027-xrechnung-fix/).
 
 - Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/) · [1-Page Zero-Egress Security & GDPR AVV Dossier (PDF)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf)
 - Air-gapped Docker Self-Host Kit (RAM-only KoSIT v1.6.3, `€490/yr` Company · `€1,490/yr` Agency, Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.): [liebreichsoftware.com/de/kosit-selfhost-kanzlei/](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/)
