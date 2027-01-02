@@ -11,7 +11,7 @@ Zero-dependency GitHub Action (`node20`) that runs **real KoSIT Validator v1.6.3
 
 ![XRechnung & ZUGFeRD 15s Live KoSIT Validator Walkthrough](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.webp)
 
-> **Security & Procurement Review:** [1-Page Zero-Egress Security, GDPR AVV & Offline-Verification Dossier (PDF, 97 KB)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf) · [Watch MP4 (228 KB)](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.mp4) · [Try Live RAM-Only Validator](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/).
+> **Enterprise Procurement & Security Review:** [1-Page Zero-Egress Security & GDPR AVV (PDF, 97 KB)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf) · [2-Page CAIQ-Lite v4.0.3 (PDF, 125 KB)](https://liebreichsoftware.com/assets/docs/liebreich-enterprise-caiq-lite-2027.pdf) · [CycloneDX 1.5 SBOM Index (JSON)](https://liebreichsoftware.com/assets/docs/liebreich-sbom-index-2027.json) · [15s Live KoSIT Demo MP4 (234 KB)](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.mp4) · [Try Live RAM-Only Validator](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [SECURITY.md](SECURITY.md).
 
 ## Validation Modes (Explicit & Separated)
 
