@@ -11,7 +11,7 @@ Zero-dependency GitHub Action (`node20`) that runs **real KoSIT Validator v1.6.3
 
 ![XRechnung & ZUGFeRD 15s Live KoSIT Validator Walkthrough](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.webp)
 
-> **Enterprise Procurement & Security Review:** [1-Page Zero-Egress Security & GDPR AVV (PDF, 97 KB)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf) · [2-Page CAIQ-Lite v4.0.3 (PDF, 125 KB)](https://liebreichsoftware.com/assets/docs/liebreich-enterprise-caiq-lite-2027.pdf) · [CycloneDX 1.5 SBOM Index (JSON)](https://liebreichsoftware.com/assets/docs/liebreich-sbom-index-2027.json) · [15s Live KoSIT Demo MP4 (234 KB)](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.mp4) · [Try Live RAM-Only Validator](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [SECURITY.md](SECURITY.md).
+> **Enterprise Procurement & Security Review:** [1-Page Zero-Egress Security & GDPR AVV (PDF, 97 KB)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf) · [2-Page CAIQ-Lite v4.0.3 (PDF, 125 KB)](https://liebreichsoftware.com/assets/docs/liebreich-enterprise-caiq-lite-2027.pdf) · [CycloneDX 1.5 SBOM Index (JSON)](https://liebreichsoftware.com/assets/docs/liebreich-sbom-index-2027.json) · [15s Live KoSIT Demo MP4 (234 KB)](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.mp4) · [Try Live RAM-Only Validator](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/?lang=en) · [SECURITY.md](SECURITY.md).
 
 ## Validation Modes (Explicit & Separated)
 
@@ -69,8 +69,8 @@ Local zero-JVM developer companions: `brew install liebreich-software/tap/xrechn
 
 - **Empirical Benchmark Study (DE):** [KoSIT v1.6.3 E-Rechnung 2027 Validator Benchmark (`XPTY0004` & Blindspots)](https://liebreichsoftware.com/studien/kosit-xrechnung-2027-validator-benchmark/) — reproduces **7/7** repeated EN 16931 singleton nodes where Saxon throws `XPTY0004` while KoSIT `varl/1` still emits `valid="true"` with `0` Schematron messages (`validator#214` / `#148`), plus [EN 2027 XRechnung Fix Overview](https://liebreichsoftware.com/en/germany-einvoicing-2027-xrechnung-fix/).
 
-- Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/) · [1-Page Zero-Egress Security & GDPR AVV Dossier (PDF)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf)
-- Air-gapped Docker Self-Host Kit (RAM-only KoSIT v1.6.3, `€490/yr` Company · `€1,490/yr` Agency, Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.): [liebreichsoftware.com/de/kosit-selfhost-kanzlei/](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/)
+- Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/?lang=en](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/?lang=en) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/) · [1-Page Zero-Egress Security & GDPR AVV Dossier (PDF)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf)
+- Air-gapped Docker Self-Host Kit (RAM-only KoSIT v1.6.3, `€490/yr` Company · `€1,490/yr` Agency, Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.): [DE](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/) · [Buy €490](https://liebreichsoftware.com/pricing/?plan=selfhost-company-490#instant-checkout) · [Buy €1,490](https://liebreichsoftware.com/pricing/?plan=selfhost-agency-1490#instant-checkout) · [Quote PDF (EN)](https://liebreichsoftware.com/api/v1/checkout/quote-pdf?product_id=selfhost-company-490&lang=en)
 - 48h Export Fix Pack (`€390`, § 19 UStG): [liebreichsoftware.com/de/e-rechnung-48h-fix/](https://liebreichsoftware.com/de/e-rechnung-48h-fix/)
 
 ## Legal Notice
