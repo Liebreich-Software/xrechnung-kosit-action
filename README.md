@@ -4,6 +4,12 @@ Zero-dependency GitHub Action (`node20`) that runs **real KoSIT Validator v1.6.3
 
 > **Honesty notice (`v1.1.0`):** In `v1.0.0`, the default mode only ran a local JS heuristic unless `kosit-url` was set. As of **`v1.1.0`**, **`engine: "kosit"` is the default** and fails closed (exit `2`) if Java is missing or a SHA-256 digest fails — **never** silently downgrading to a heuristic.
 
+## 15-Second Live XRechnung / ZUGFeRD & KoSIT Walkthrough
+
+![XRechnung & ZUGFeRD 15s Live KoSIT Validator Walkthrough](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.webp)
+
+> **Security & Procurement Review:** [1-Page Zero-Egress Security, GDPR AVV & Offline-Verification Dossier (PDF, 97 KB)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf) · [Watch MP4 (228 KB)](https://liebreichsoftware.com/assets/demos/demo_01_xrechnung_kosit_pdf.mp4) · [Try Live RAM-Only Validator](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/).
+
 ## Validation Modes (Explicit & Separated)
 
 | `engine` | What actually executes | Network egress | When to use |
@@ -56,7 +62,7 @@ Pure-Node ZIP extraction blocks Zip-Slip traversal, symlinks, and decompression 
 
 ## Links & Self-Host Kit
 
-- Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/)
+- Online check & rule guides: [liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/) · [Error code docs](https://liebreichsoftware.com/tools/de/xrechnung-fehler/) · [1-Page Zero-Egress Security & GDPR AVV Dossier (PDF)](https://liebreichsoftware.com/assets/docs/liebreich-zero-egress-security-avv-2027.pdf)
 - Air-gapped Docker Self-Host Kit (RAM-only KoSIT v1.6.3, `€490/yr` Company · `€1,490/yr` Agency, Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.): [liebreichsoftware.com/de/kosit-selfhost-kanzlei/](https://liebreichsoftware.com/de/kosit-selfhost-kanzlei/)
 - 48h Export Fix Pack (`€390`, § 19 UStG): [liebreichsoftware.com/de/e-rechnung-48h-fix/](https://liebreichsoftware.com/de/e-rechnung-48h-fix/)
 
