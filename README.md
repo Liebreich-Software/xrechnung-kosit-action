@@ -1,7 +1,7 @@
-# Liebreich XRechnung / ZUGFeRD / Peppol KoSIT CI Gate (`xrechnung-kosit-action` · `v1.1.1`)
+# Liebreich XRechnung / ZUGFeRD / Peppol KoSIT CI Gate (`xrechnung-kosit-action` · `v1.1.2`)
 
 [![CI](https://github.com/Liebreich-Software/xrechnung-kosit-action/actions/workflows/ci.yml/badge.svg)](https://github.com/Liebreich-Software/xrechnung-kosit-action/actions/workflows/ci.yml)
-[![Release v1.1.1](https://img.shields.io/badge/release-v1.1.1-16a34a.svg)](https://github.com/Liebreich-Software/xrechnung-kosit-action/releases/tag/v1.1.1)
+[![Release v1.1.2](https://img.shields.io/badge/release-v1.1.2-16a34a.svg)](https://github.com/Liebreich-Software/xrechnung-kosit-action/releases/tag/v1.1.2)
 
 Zero-dependency GitHub Action (`node20`) that runs **real KoSIT Validator v1.6.3** (`itplr-kosit/validator` + `validator-configuration-xrechnung` `2026-08-31`) **directly inside your CI runner** — with **SHA-256 pinning**, **single-JVM batching**, **0 invoice bytes uploaded**, **SARIF 2.1.0**, and **sticky PR comments**.
 
@@ -35,7 +35,7 @@ Pure-Node ZIP extraction blocks Zip-Slip traversal, symlinks, and decompression 
 - Missing `BT-10` (`BuyerReference`) triggers real **KoSIT `BR-DE-15`** (`source: "kosit-v1.6.3"`, tested red in CI via `fixtures/invalid-br-de-15-ubl.xml`).
 - An invalid Leitweg-ID ISO 7064 Mod-97-10 check digit (e.g. `991-12345-67` instead of `991-12345-73`) is **accepted by KoSIT Schematron** — our optional supplemental check (`supplemental-checks: "true"`) catches it as `BR-DE-15-CHECKSUM` (`source: "liebreich-supplemental"`, tested red in CI via `fixtures/invalid-leitweg-checksum-ubl.xml`) without ever conflating it with KoSIT findings.
 
-## Quickstart (`@v1` -> `v1.1.1`)
+## Quickstart (`@v1` -> `v1.1.2`)
 
 Local zero-JVM developer companions: `brew install liebreich-software/tap/xrechnung-cli` · `uvx liebreich xrechnung ./invoice.xml` · `npx -y liebreich-mcp-compliance xrechnung-local ./invoice.xml`.
 

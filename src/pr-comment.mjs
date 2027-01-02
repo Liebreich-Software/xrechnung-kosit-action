@@ -86,8 +86,8 @@ export function buildPrCommentBody(report) {
   lines.push(
     "---",
     `- Error code guides (DE/EN): [${RULE_DOCS_URL}](${RULE_DOCS_URL})`,
-    `- Live KoSIT v1.6.3 report & 48h fix: [Validator](${KOSIT_VALIDATOR_URL}) · [48h Fix (€390)](${FIX_PACK_URL})`,
-    `- Air-gapped Docker Self-Host Kit (100% RAM-only KoSIT v1.6.3, €490/yr Company · €1,490/yr Agency, final prices § 19 UStG): [${SELFHOST_KIT_URL}](${SELFHOST_KIT_URL})`
+    `- Live KoSIT v1.6.3 report (incl. fail-closed **XPTY0004_SILENT_CRASH_GUARD** for \`validator#214\`), Batch-25 Cross-Device GoBD ZIP (€19) & 48h fix (€390): [Validator](${KOSIT_VALIDATOR_URL}) · [Batch-25 GoBD ZIP](https://liebreichsoftware.com/tools/de/xrechnung-zugferd-pruefen/?paket=erechnung-batch25-19#batch25-root) · [48h Fix](${FIX_PACK_URL})`,
+    `- Air-gapped Docker Self-Host Kit (100% RAM-only KoSIT v1.6.3, €490/yr Company · €1,490/yr Agency, final § 19 UStG): [${SELFHOST_KIT_URL}](${SELFHOST_KIT_URL}) · [No card? Ed25519 Quote PDF](https://liebreichsoftware.com/api/v1/checkout/quote-pdf?product_id=selfhost-company-490&lang=en)`
   );
   return lines.join("\n");
 }

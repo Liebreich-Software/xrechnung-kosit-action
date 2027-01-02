@@ -288,7 +288,7 @@ test("action E2E: default kosit fails closed without Java, runs kosit-local mock
   const kRep = JSON.parse(fs.readFileSync(path.join(ws, "out/kosit.json"), "utf8"));
   assert.equal(kRep.engineMode, "kosit-local");
   assert.equal(kRep.kositVersion, KOSIT_VERSION);
-  assert.equal(kRep.actionVersion, "1.1.0");
+  assert.equal(kRep.actionVersion, "1.1.2");
   assert.equal(kRep.valid, true);
   assert.ok(fs.readFileSync(outFile, "utf8").includes("engine_mode=kosit-local"));
 
